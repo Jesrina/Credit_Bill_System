@@ -1,0 +1,13 @@
+
+  #  C:\Program Files\nodejs\node.exe[6560]: std::shared_ptr<InitializationResultImpl> __cdecl node::InitializeOncePerProcessInternal(const std::vector<std::string> &, ProcessInitializationFlags::Flags) at src\node.cc:1221
+  #  Assertion failed: ncrypto::CSPRNG(nullptr, 0)
+
+----- Native stack trace -----
+
+ 1: 00007FF60DC536CA 
+ 2: 00007FF60DCB0676 
+ 3: 00007FF60DCB175C 
+ 4: 00007FF60ECCE942 
+ 5: 00007FF60FB439B4 
+ 6: 00007FFDE9AB259D BaseThreadInitThunk+29
+ 7: 00007FFDEB08AF58 

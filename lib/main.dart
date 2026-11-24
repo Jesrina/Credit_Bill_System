@@ -1,122 +1,213 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:provider/provider.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
+import 'providers/customer_provider.dart';
+import 'providers/invoice_provider.dart';
+import 'providers/theme_provider.dart';
+import 'providers/auth_provider.dart';
+import 'services/notification_service.dart';
+import 'services/api_service.dart';
+import 'services/connectivity_service.dart';
+import 'services/sync_service.dart';
+import 'services/integration_service.dart';
+import 'services/audit_log_service.dart';
+import 'services/security_monitoring_service.dart';
+import 'services/session_service.dart';
+import 'screens/security_screen.dart';
+import 'screens/integration_management_screen.dart';
+import 'screens/sync_status_screen.dart';
+import 'screens/barcode_scanner_screen.dart';
+import 'screens/splash_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/dashboard_screen.dart';
+import 'screens/settings_screen.dart';
+import 'screens/customer_list_screen.dart';
+import 'screens/customer_form_screen.dart';
+import 'screens/create_invoice_screen.dart';
+import 'screens/invoice_detail_screen.dart';
+import 'screens/invoice_list_screen.dart';
+import 'screens/reminders_screen.dart';
+import 'screens/payment_history_screen.dart';
+import 'screens/reports_screen.dart';
+import 'screens/user_management_screen.dart';
+import 'screens/payment_screen.dart';
 
-void main() {
-  runApp(const MyApp());
+final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver<ModalRoute<void>>();
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) {
+    sqflite.databaseFactory = databaseFactoryFfiWeb;
+  }
+  await NotificationService.initialize();
+  runApp(const CreditBillApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class CreditBillApp extends StatelessWidget {
+  const CreditBillApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => CustomerProvider(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => InvoiceProvider(),
+        ),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => ConnectivityService()..initialize()),
+        Provider<ApiService>(create: (_) => ApiService()),
+        ChangeNotifierProvider(create: (ctx) => SyncService(apiService: ctx.read<ApiService>())),
+        ChangeNotifierProvider(create: (_) => IntegrationService()),
+        ChangeNotifierProvider(create: (_) => AuditLogService()),
+        ChangeNotifierProvider(
+          create: (ctx) => SecurityMonitoringService(ctx.read<AuditLogService>()),
+        ),
+        ChangeNotifierProvider(create: (_) => SessionService()),
+      ],
+      child: Consumer<ThemeProvider>(
+        builder: (context, themeProvider, child) {
+          return MaterialApp(
+            title: 'CreditBillSystem',
+            debugShowCheckedModeBanner: false,
+            themeMode: themeProvider.themeMode,
+            theme: _lightTheme(),
+            darkTheme: _darkTheme(),
+            navigatorObservers: [routeObserver],
+            initialRoute: '/splash',
+            routes: {
+              '/splash': (context) => const SplashScreen(),
+              '/login': (context) => const LoginScreen(),
+              '/settings': (context) => const SettingsScreen(),
+              '/dashboard': (context) => const DashboardScreen(),
+              '/customers': (context) => const CustomerListScreen(),
+              '/customer-form': (context) => const CustomerFormScreen(),
+              '/customer-form/:id': (context) => const CustomerFormScreen(),
+              '/create-invoice': (context) => const CreateInvoiceScreen(),
+              '/invoices': (context) => const InvoiceListScreen(),
+              '/reminders': (context) => const RemindersScreen(),
+              '/payment-history': (context) => const PaymentHistoryScreen(),
+              '/reports': (context) => const ReportsScreen(),
+              '/users': (context) => const UserManagementScreen(),
+              '/sync': (context) => const SyncStatusScreen(),
+              '/integrations': (context) => const IntegrationManagementScreen(),
+              '/security': (context) => const SecurityScreen(),
+              '/barcode-scanner': (context) => const BarcodeScannerScreen(),
+              '/payment': (context) => const PaymentScreen(),
+            },
+            onGenerateRoute: (settings) {
+              // Handle dynamic routes like /customer-form/:id
+              if (settings.name == '/customer-form/new') {
+                return MaterialPageRoute(
+                  builder: (_) => const CustomerFormScreen(),
+                );
+              }
+              if (settings.name == '/invoice-detail') {
+                final invoiceId = settings.arguments as String?;
+                return MaterialPageRoute(
+                  builder: (_) => InvoiceDetailScreen(invoiceId: invoiceId),
+                );
+              }
+              return null;
+            },
+          );
+        },
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
     );
   }
-}
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+  static ThemeData _lightTheme() {
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: Colors.indigo,
+        brightness: Brightness.light,
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+      appBarTheme: const AppBarTheme(
+        centerTitle: true,
+        elevation: 0,
+      ),
+      cardTheme: CardThemeData(
+        elevation: 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ), // This trailing comma makes auto-formatting nicer for build methods.
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.grey.shade50,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
     );
   }
+
+  static ThemeData _darkTheme() {
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: Colors.indigo,
+        brightness: Brightness.dark,
+      ),
+      appBarTheme: const AppBarTheme(
+        centerTitle: true,
+        elevation: 0,
+      ),
+      cardTheme: CardThemeData(
+        elevation: 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.grey.shade900,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Convenience extension to read providers with shorter syntax.
+extension ProviderExtensions on BuildContext {
+  CustomerProvider get customerProvider =>
+      Provider.of<CustomerProvider>(this, listen: false);
+  InvoiceProvider get invoiceProvider =>
+      Provider.of<InvoiceProvider>(this, listen: false);
 }
