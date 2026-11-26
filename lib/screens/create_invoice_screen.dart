@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../models/customer.dart';
 import '../models/invoice.dart';
 import '../models/bill_item.dart';
+import '../models/inventory_item.dart';
+import '../providers/inventory_provider.dart';
 
 import '../services/invoice_template_service.dart';
 
@@ -26,6 +28,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   DateTime _dueDate = DateTime.now().add(const Duration(days: 30));
   String _paymentTerms = 'Net 30';
   bool _isSaving = false;
+  // inventory item id -> selected quantity
+  final Map<String, int> _selectedInventoryQty = {};
 
   final List<String> _paymentTermsOptions = ['Net 15', 'Net 30', 'Net 45', 'Net 60'];
 
@@ -40,9 +44,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     }
 
     final amount = double.tryParse(_amountController.text) ?? 0.0;
-    if (amount <= 0) {
+    final hasInventory = _selectedInventoryQty.values.any((q) => q > 0);
+    if (amount <= 0 && !hasInventory) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a valid credit amount.')),
+        const SnackBar(content: Text('Add at least one inventory item or enter a credit amount.')),
       );
       return;
     }
@@ -73,9 +78,23 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     context.invoiceProvider.setDraftPaymentTerms(_paymentTerms);
     context.invoiceProvider.setDraftTaxRate(0.0);
     context.invoiceProvider.setDraftNotes(_notesController.text);
-    context.invoiceProvider.addDraftItem(
-      BillItem(productName: 'Credit Bill', quantity: 1, unitPrice: amount),
-    );
+
+    // Add selected inventory items as bill items.
+    final invProvider = context.read<InventoryProvider>();
+    for (final entry in _selectedInventoryQty.entries) {
+      if (entry.value <= 0) continue;
+      final item = invProvider.getById(entry.key);
+      if (item == null) continue;
+      context.invoiceProvider.addDraftItem(
+        BillItem(productName: item.name, quantity: entry.value, unitPrice: item.unitPrice),
+      );
+    }
+    // Optional additional credit amount.
+    if (amount > 0) {
+      context.invoiceProvider.addDraftItem(
+        BillItem(productName: 'Credit Bill', quantity: 1, unitPrice: amount),
+      );
+    }
 
     final invoice = await context.invoiceProvider.saveDraft(status: InvoiceStatus.sent);
 
@@ -105,6 +124,167 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     _amountController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  Widget _inventorySelectionSection(BuildContext context) {
+    final invProvider = context.watch<InventoryProvider>();
+    final items = invProvider.items;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.inventory_2, size: 20),
+            const SizedBox(width: 8),
+            const Text('Inventory Items', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            const Spacer(),
+            OutlinedButton.icon(
+              onPressed: items.isEmpty ? null : () => _showInventoryPicker(context, items),
+              icon: const Icon(Icons.add_shopping_cart, size: 18),
+              label: const Text('Add from Inventory'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (_selectedInventoryQty.isEmpty)
+          Text(
+            'No inventory items selected. Tap "Add from Inventory" to add products.',
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+          )
+        else
+          ..._selectedInventoryQty.entries.map((entry) {
+            final item = invProvider.getById(entry.key);
+            if (item == null) return const SizedBox.shrink();
+            final qty = entry.value;
+            return Card(
+              margin: const EdgeInsets.only(bottom: 6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text('\$${item.unitPrice.toStringAsFixed(2)} × $qty = \$${(item.unitPrice * qty).toStringAsFixed(2)}',
+                              style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.remove_circle_outline, size: 20),
+                      onPressed: () {
+                        setState(() {
+                          final cur = _selectedInventoryQty[entry.key] ?? 1;
+                          if (cur <= 1) {
+                            _selectedInventoryQty.remove(entry.key);
+                          } else {
+                            _selectedInventoryQty[entry.key] = cur - 1;
+                          }
+                        });
+                      },
+                    ),
+                    Text('$qty', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle_outline, size: 20),
+                      onPressed: () {
+                        setState(() {
+                          _selectedInventoryQty[entry.key] = (entry.value + 1);
+                        });
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 20, color: Colors.red),
+                      onPressed: () => setState(() => _selectedInventoryQty.remove(entry.key)),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  void _showInventoryPicker(BuildContext context, List<InventoryItem> items) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('Select Inventory Items', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  ...items.map((item) {
+                    final selected = _selectedInventoryQty.containsKey(item.id);
+                    final qty = _selectedInventoryQty[item.id] ?? 1;
+                    return CheckboxListTile(
+                      title: Text(item.name),
+                      subtitle: Text('\$${item.unitPrice.toStringAsFixed(2)} • Stock: ${item.quantityInStock}'),
+                      value: selected,
+                      onChanged: (v) {
+                        setSheetState(() {});
+                        setState(() {
+                          if (v == true) {
+                            _selectedInventoryQty[item.id] = 1;
+                          } else {
+                            _selectedInventoryQty.remove(item.id);
+                          }
+                        });
+                      },
+                      secondary: selected
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: const Icon(Icons.remove, size: 18),
+                                  onPressed: () {
+                                    setSheetState(() {});
+                                    setState(() {
+                                      final c = _selectedInventoryQty[item.id] ?? 1;
+                                      if (c <= 1) {
+                                        _selectedInventoryQty.remove(item.id);
+                                      } else {
+                                        _selectedInventoryQty[item.id] = c - 1;
+                                      }
+                                    });
+                                  },
+                                ),
+                                Text('$qty'),
+                                IconButton(
+                                  icon: const Icon(Icons.add, size: 18),
+                                  onPressed: () {
+                                    setSheetState(() {});
+                                    setState(() {
+                                      _selectedInventoryQty[item.id] = (_selectedInventoryQty[item.id] ?? 1) + 1;
+                                    });
+                                  },
+                                ),
+                              ],
+                            )
+                          : null,
+                    );
+                  }),
+                  const SizedBox(height: 8),
+                  ElevatedButton(
+                    onPressed: () => Navigator.pop(sheetCtx),
+                    child: const Text('Done'),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _showTemplateDialog() async {
@@ -290,6 +470,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                     ),
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   ),
+                  const SizedBox(height: 16),
+
+                  _inventorySelectionSection(context),
                   const SizedBox(height: 16),
 
                   ListTile(

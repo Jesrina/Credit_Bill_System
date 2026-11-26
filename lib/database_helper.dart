@@ -9,6 +9,7 @@ import '../models/customer.dart';
 import '../models/invoice.dart';
 import '../models/bill_item.dart';
 import '../models/payment.dart';
+import '../models/inventory_item.dart';
 
 /// Local storage for the Credit Bill System.
 ///
@@ -63,7 +64,7 @@ class DatabaseHelper {
     final dbPath = join(dbDir, _dbName);
     return await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -126,6 +127,19 @@ class DatabaseHelper {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NULL,
+        unit_price REAL NOT NULL DEFAULT 0.0,
+        quantity_in_stock INTEGER NOT NULL DEFAULT 0,
+        category TEXT NOT NULL DEFAULT 'General',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        is_active INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+
     await db.execute('CREATE INDEX IF NOT EXISTS idx_invoices_customer ON invoices(customer_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_bill_items_invoice ON bill_items(invoice_id)');
@@ -135,6 +149,20 @@ class DatabaseHelper {
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE invoices ADD COLUMN late_fee REAL NOT NULL DEFAULT 0.0');
+    }
+    if (oldVersion < 3) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS inventory (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT NULL,
+          unit_price REAL NOT NULL DEFAULT 0.0,
+          quantity_in_stock INTEGER NOT NULL DEFAULT 0,
+          category TEXT NOT NULL DEFAULT 'General',
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          is_active INTEGER NOT NULL DEFAULT 1
+        )
+      ''');
     }
   }
 
@@ -425,6 +453,7 @@ class DatabaseHelper {
     if (json.containsKey('unit_price')) json['unitPrice'] = json['unit_price'];
     if (json.containsKey('line_total')) json['lineTotal'] = json['line_total'];
     if (json.containsKey('invoice_id')) json['invoiceId'] = json['invoice_id'];
+    if (json.containsKey('quantity_in_stock')) json['quantityInStock'] = json['quantity_in_stock'];
     return json;
   }
 
@@ -496,6 +525,89 @@ class DatabaseHelper {
       notes: json['notes'] as String?,
     );
   }
+
+  // ==================== Inventory ====================
+
+  Future<List<InventoryItem>> getInventory() async {
+    if (kIsWeb) {
+      final list = await _webLoad('inventory');
+      final items = list.map(InventoryItem.fromJson).toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
+      return items.where((i) => i.isActive).toList();
+    }
+    final db = await database;
+    final maps = await db.query('inventory', where: 'is_active = 1', orderBy: 'name ASC');
+    return List.generate(maps.length, (i) => InventoryItem.fromJson(_rowToJson(maps[i])));
+  }
+
+  Future<List<InventoryItem>> getAllInventory() async {
+    if (kIsWeb) {
+      final list = await _webLoad('inventory');
+      final items = list.map(InventoryItem.fromJson).toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
+      return items;
+    }
+    final db = await database;
+    final maps = await db.query('inventory', orderBy: 'name ASC');
+    return List.generate(maps.length, (i) => InventoryItem.fromJson(_rowToJson(maps[i])));
+  }
+
+  Future<int> insertInventoryItem(InventoryItem item) async {
+    if (kIsWeb) {
+      final list = await _webLoad('inventory');
+      list.add(item.toJson());
+      await _webSave('inventory', list);
+      return 1;
+    }
+    final db = await database;
+    return await db.insert('inventory', _inventoryToDb(item), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<int> updateInventoryItem(InventoryItem item) async {
+    if (kIsWeb) {
+      final list = await _webLoad('inventory');
+      final idx = list.indexWhere((e) => e['id'] == item.id);
+      if (idx != -1) list[idx] = item.toJson();
+      await _webSave('inventory', list);
+      return 1;
+    }
+    final db = await database;
+    return await db.update('inventory', _inventoryToDb(item), where: 'id = ?', whereArgs: [item.id]);
+  }
+
+  Future<int> deleteInventoryItem(String id) async {
+    if (kIsWeb) {
+      final list = await _webLoad('inventory');
+      list.removeWhere((e) => e['id'] == id);
+      await _webSave('inventory', list);
+      return 1;
+    }
+    final db = await database;
+    return await db.delete('inventory', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> deactivateInventoryItem(String id) async {
+    if (kIsWeb) {
+      final list = await _webLoad('inventory');
+      final idx = list.indexWhere((e) => e['id'] == id);
+      if (idx != -1) list[idx]['isActive'] = false;
+      await _webSave('inventory', list);
+      return 1;
+    }
+    final db = await database;
+    return await db.update('inventory', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Map<String, dynamic> _inventoryToDb(InventoryItem i) => {
+        'id': i.id,
+        'name': i.name,
+        'description': i.description,
+        'unit_price': i.unitPrice,
+        'quantity_in_stock': i.quantityInStock,
+        'category': i.category,
+        'created_at': i.createdAt.toIso8601String(),
+        'is_active': i.isActive ? 1 : 0,
+      };
 
   /// Closes the database connection. Call this when disposing the app.
   Future<void> close() async {

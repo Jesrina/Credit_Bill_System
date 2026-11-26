@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../models/invoice.dart';
 import '../extensions/provider_extensions.dart';
 import '../services/invoice_pdf_service.dart';
+import '../widgets/message_composer.dart';
 
 
 class InvoiceDetailScreen extends StatefulWidget {
@@ -253,6 +254,39 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                         onPressed: () => _exportPdf(invoice, customer),
                         icon: const Icon(Icons.picture_as_pdf),
                         label: const Text('Export PDF'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          final phone = customer?.phone ?? '';
+                          if (phone.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('No phone number on file for this customer.'),
+                                backgroundColor: Colors.orange,
+                              ),
+                            );
+                            return;
+                          }
+                          final outstanding = context.invoiceProvider
+                              .getOutstandingBalance(invoice.id);
+                          MessageComposer.show(
+                            context,
+                            phone: phone,
+                            title: 'Message about Bill #${invoice.id.substring(0, 8).toUpperCase()}',
+                            message:
+                                'Hello ${customer?.name ?? 'Customer'},\n\n'
+                                'Bill #${invoice.id.substring(0, 8).toUpperCase()}\n'
+                                'Total: \$${invoice.total.toStringAsFixed(2)}\n'
+                                'Balance Due: \$${outstanding.toStringAsFixed(2)}\n\n'
+                                'Please arrange payment at your earliest convenience. '
+                                'Thank you!\n- Credit Bill System',
+                          );
+                        },
+                        icon: const Icon(Icons.chat_bubble_outline),
+                        label: const Text('Send Message'),
                       ),
                     ),
                     const SizedBox(width: 8),

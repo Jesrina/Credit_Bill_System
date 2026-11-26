@@ -260,7 +260,10 @@ class _UserCard extends StatelessWidget {
       case UserRole.admin:
         return Colors.red;
       case UserRole.merchant:
+      case UserRole.manager:
         return Colors.indigo;
+      case UserRole.cashier:
+        return Colors.teal;
       case UserRole.customer:
         return Colors.green;
     }

@@ -6,6 +6,8 @@ import '../providers/auth_provider.dart';
 import '../models/role.dart';
 import '../models/payment.dart';
 import '../models/customer.dart';
+import '../models/invoice.dart';
+import '../models/bill_item.dart';
 import 'package:provider/provider.dart';
 
 class PaymentHistoryScreen extends StatefulWidget {
@@ -137,7 +139,13 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                   itemBuilder: (context, index) {
                     final payment = filtered[index];
                     final customer = customerProvider.getCustomerById(payment.customerId);
-                    return _PaymentCard(payment: payment, customer: customer);
+                    Invoice? invoice;
+                    try {
+                      invoice = invoiceProvider.invoices.firstWhere((i) => i.id == payment.invoiceId);
+                    } catch (_) {
+                      invoice = null;
+                    }
+                    return _PaymentCard(payment: payment, customer: customer, items: invoice?.items ?? []);
                   },
                 ),
               ),
@@ -152,11 +160,15 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
 class _PaymentCard extends StatelessWidget {
   final Payment payment;
   final Customer? customer;
+  final List<BillItem> items;
 
-  const _PaymentCard({required this.payment, required this.customer});
+  const _PaymentCard({required this.payment, required this.customer, this.items = const []});
 
   @override
   Widget build(BuildContext context) {
+    final itemSummary = items.isEmpty
+        ? null
+        : items.map((i) => '${i.productName} (×${i.quantity})').join(', ');
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
@@ -211,6 +223,16 @@ class _PaymentCard extends StatelessWidget {
                 style: TextStyle(color: Colors.grey.shade500, fontSize: 11, fontStyle: FontStyle.italic),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+              ),
+            if (itemSummary != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  'Items: $itemSummary',
+                  style: TextStyle(color: Colors.indigo.shade700, fontSize: 11, fontWeight: FontWeight.w500),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
           ],
         ),

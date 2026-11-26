@@ -349,15 +349,28 @@ class _DashboardScreenState extends State<DashboardScreen> with RouteAware {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Expanded(
-                        child: _actionButton(
-                          context,
-                          label: 'Reports',
-                          icon: Icons.analytics,
-                          onTap: () => Navigator.pushNamed(context, '/reports'),
-                          color: Colors.indigo.shade700,
+                      if (context.watch<AuthProvider>().hasPermission(Permission.viewInventory)) ...[
+                        Expanded(
+                          child: _actionButton(
+                            context,
+                            label: 'Inventory',
+                            icon: Icons.inventory_2,
+                            onTap: () => Navigator.pushNamed(context, '/inventory'),
+                            color: Colors.brown.shade600,
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 12),
+                      ],
+                      if (context.watch<AuthProvider>().currentRole == UserRole.customer)
+                        Expanded(
+                          child: _actionButton(
+                            context,
+                            label: 'My Purchases',
+                            icon: Icons.shopping_bag,
+                            onTap: () => Navigator.pushNamed(context, '/my-purchases'),
+                            color: Colors.teal,
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 12),

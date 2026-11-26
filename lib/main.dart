@@ -7,6 +7,7 @@ import 'providers/customer_provider.dart';
 import 'providers/invoice_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/auth_provider.dart';
+import 'providers/inventory_provider.dart';
 import 'services/notification_service.dart';
 import 'services/api_service.dart';
 import 'services/connectivity_service.dart';
@@ -33,6 +34,8 @@ import 'screens/payment_history_screen.dart';
 import 'screens/reports_screen.dart';
 import 'screens/user_management_screen.dart';
 import 'screens/payment_screen.dart';
+import 'screens/inventory_screen.dart';
+import 'screens/my_purchases_screen.dart';
 
 final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver<ModalRoute<void>>();
 
@@ -45,8 +48,43 @@ void main() async {
   runApp(const CreditBillApp());
 }
 
-class CreditBillApp extends StatelessWidget {
+class CreditBillApp extends StatefulWidget {
   const CreditBillApp({super.key});
+
+  @override
+  State<CreditBillApp> createState() => _CreditBillAppState();
+}
+
+class _CreditBillAppState extends State<CreditBillApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Show the splash screen every time the app is reopened from the
+  /// background (in addition to every cold start via `initialRoute`).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !SplashScreen.visible) {
+      final navigator = _navigatorKey.currentState;
+      if (navigator != null) {
+        navigator.push(MaterialPageRoute(
+          builder: (_) => const SplashScreen(showBiometric: false),
+        ));
+      }
+    }
+  }
+
+  static final GlobalKey<NavigatorState> _navigatorKey =
+      GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +95,9 @@ class CreditBillApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(
           create: (_) => CustomerProvider(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => InventoryProvider(),
         ),
         ChangeNotifierProvider(
           create: (_) => InvoiceProvider(),
@@ -77,6 +118,7 @@ class CreditBillApp extends StatelessWidget {
           return MaterialApp(
             title: 'CreditBillSystem',
             debugShowCheckedModeBanner: false,
+            navigatorKey: _navigatorKey,
             themeMode: themeProvider.themeMode,
             theme: _lightTheme(),
             darkTheme: _darkTheme(),
@@ -101,6 +143,8 @@ class CreditBillApp extends StatelessWidget {
               '/security': (context) => const SecurityScreen(),
               '/barcode-scanner': (context) => const BarcodeScannerScreen(),
               '/payment': (context) => const PaymentScreen(),
+              '/inventory': (context) => const InventoryScreen(),
+              '/my-purchases': (context) => const MyPurchasesScreen(),
             },
             onGenerateRoute: (settings) {
               // Handle dynamic routes like /customer-form/:id

@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../models/role.dart';
 import '../models/invoice.dart';
 import '../models/customer.dart';
+import '../widgets/message_composer.dart';
 import 'package:provider/provider.dart';
 
 class RemindersScreen extends StatefulWidget {
@@ -204,16 +205,22 @@ class _ReminderCard extends StatelessWidget {
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: () {
-                      // SMS reminder action
                       final phone = customer?.phone ?? '';
-                      if (phone.isNotEmpty) {
+                      if (phone.isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('SMS reminder queued for $phone'),
-                            backgroundColor: Colors.green,
+                          const SnackBar(
+                            content: Text('No phone number on file.'),
+                            backgroundColor: Colors.orange,
                           ),
                         );
+                        return;
                       }
+                      MessageComposer.show(
+                        context,
+                        phone: phone,
+                        title: 'Payment Reminder via SMS',
+                        message: _reminderText(),
+                      );
                     },
                     icon: const Icon(Icons.sms, size: 16),
                     label: const Text('Send SMS', style: TextStyle(fontSize: 12)),
@@ -228,14 +235,21 @@ class _ReminderCard extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: () {
                       final phone = customer?.phone ?? '';
-                      if (phone.isNotEmpty) {
+                      if (phone.isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('WhatsApp reminder queued for $phone'),
-                            backgroundColor: Colors.green,
+                          const SnackBar(
+                            content: Text('No phone number on file.'),
+                            backgroundColor: Colors.orange,
                           ),
                         );
+                        return;
                       }
+                      MessageComposer.show(
+                        context,
+                        phone: phone,
+                        title: 'Payment Reminder via WhatsApp',
+                        message: _reminderText(),
+                      );
                     },
                     icon: const Icon(Icons.chat, size: 16),
                     label: const Text('WhatsApp', style: TextStyle(fontSize: 12)),
@@ -251,6 +265,20 @@ class _ReminderCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Pre-filled payment reminder message for SMS / WhatsApp.
+  String _reminderText() {
+    final name = customer?.name ?? 'Customer';
+    final total = outstanding + lateFee;
+    return 'Hello $name,\n\n'
+        'This is a friendly reminder that payment is overdue for '
+        'Invoice #${invoice.id.substring(0, 8).toUpperCase()}.\n\n'
+        'Outstanding: \$${outstanding.toStringAsFixed(2)}\n'
+        'Late Fee (5%): \$${lateFee.toStringAsFixed(2)}\n'
+        'Total Due: \$${total.toStringAsFixed(2)}\n\n'
+        'Please arrange payment at your earliest convenience. '
+        'Thank you!\n- Credit Bill System';
   }
 
   Widget _infoItem(String label, String value) {

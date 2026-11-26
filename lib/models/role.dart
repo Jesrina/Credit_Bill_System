@@ -3,6 +3,8 @@ enum UserRole {
   merchant,
   customer,
   admin,
+  cashier,
+  manager,
 }
 
 /// Granular permissions for the Credit Bill System.
@@ -32,6 +34,12 @@ enum Permission {
   // Reminders
   viewReminders,
   sendReminders,
+
+  // Inventory management
+  viewInventory,
+  addInventory,
+  editInventory,
+  deleteInventory,
 
   // User management (admin only)
   viewUsers,
@@ -64,6 +72,9 @@ class RolePermissions {
       Permission.sendReminders,
       Permission.viewSettings,
       Permission.editSettings,
+      Permission.viewInventory,
+      Permission.addInventory,
+      Permission.editInventory,
     },
     UserRole.customer: {
       Permission.viewInvoices,
@@ -93,6 +104,50 @@ class RolePermissions {
       Permission.deleteUser,
       Permission.viewSettings,
       Permission.editSettings,
+      Permission.viewInventory,
+      Permission.addInventory,
+      Permission.editInventory,
+      Permission.deleteInventory,
+    },
+    UserRole.manager: {
+      // Manager has full staff access (same as merchant).
+      Permission.viewCustomers,
+      Permission.createCustomer,
+      Permission.editCustomer,
+      Permission.deleteCustomer,
+      Permission.viewInvoices,
+      Permission.createInvoice,
+      Permission.editInvoice,
+      Permission.deleteInvoice,
+      Permission.exportInvoicePdf,
+      Permission.viewPayments,
+      Permission.recordPayment,
+      Permission.refundPayment,
+      Permission.viewReports,
+      Permission.exportReports,
+      Permission.viewReminders,
+      Permission.sendReminders,
+      Permission.viewSettings,
+      Permission.editSettings,
+      Permission.viewInventory,
+      Permission.addInventory,
+      Permission.editInventory,
+      Permission.deleteInventory,
+    },
+    UserRole.cashier: {
+      // Cashier: day-to-day operations, no destructive admin actions.
+      Permission.viewCustomers,
+      Permission.viewInvoices,
+      Permission.createInvoice,
+      Permission.exportInvoicePdf,
+      Permission.viewPayments,
+      Permission.recordPayment,
+      Permission.viewReports,
+      Permission.viewReminders,
+      Permission.sendReminders,
+      Permission.viewInventory,
+      Permission.addInventory,
+      Permission.editInventory,
     },
   };
 
@@ -115,6 +170,10 @@ class RolePermissions {
         return 'Customer';
       case UserRole.admin:
         return 'Admin';
+      case UserRole.cashier:
+        return 'Cashier';
+      case UserRole.manager:
+        return 'Manager';
     }
   }
 
@@ -127,6 +186,10 @@ class RolePermissions {
         return 'Can view their own invoices and payment history.';
       case UserRole.admin:
         return 'Full access including user management and all system features.';
+      case UserRole.cashier:
+        return 'Day-to-day operations: create invoices, record payments, manage inventory.';
+      case UserRole.manager:
+        return 'Full staff access including inventory and customer management.';
     }
   }
 }

@@ -10,6 +10,8 @@ import '../models/payment.dart';
 import '../extensions/provider_extensions.dart';
 import 'package:provider/provider.dart';
 import '../widgets/calculation_summary.dart';
+import '../widgets/message_composer.dart';
+import '../services/message_service.dart';
 
 class PaymentScreen extends StatefulWidget {
   const PaymentScreen({super.key});
@@ -20,6 +22,7 @@ class PaymentScreen extends StatefulWidget {
 
 class _PaymentScreenState extends State<PaymentScreen> {
   final _amountController = TextEditingController();
+  final _amountFocus = FocusNode();
   final _referenceController = TextEditingController();
   final _notesController = TextEditingController();
   final _customerPhoneController = TextEditingController();
@@ -29,14 +32,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Customer? _selectedCustomer;
   PaymentMethod _selectedMethod = PaymentMethod.cash;
   bool _isProcessing = false;
-  bool _sendReceiptViaSms = true;
-  bool _sendReceiptViaWhatsapp = false;
 
   final List<PaymentMethod> _paymentMethods = PaymentMethod.values;
 
   @override
   void dispose() {
     _amountController.dispose();
+    _amountFocus.dispose();
     _referenceController.dispose();
     _notesController.dispose();
     _customerPhoneController.dispose();
@@ -102,12 +104,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
     try {
       final phone = _customerPhoneController.text.trim();
-      final notesParts = [
-        if (_notesController.text.trim().isNotEmpty) _notesController.text.trim(),
-        if (_sendReceiptViaSms && phone.isNotEmpty) 'SMS Receipt: $phone',
-        if (_sendReceiptViaWhatsapp && phone.isNotEmpty) 'WhatsApp Receipt: $phone',
-      ];
-      final combinedNotes = notesParts.isEmpty ? null : notesParts.join(' | ');
+      final combinedNotes = _notesController.text.trim().isEmpty
+          ? null
+          : _notesController.text.trim();
 
       await context.invoiceProvider.recordPayment(
         invoiceId: _selectedInvoice!.id,
@@ -121,10 +120,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
       );
 
       if (mounted) {
-        String msg = 'Payment of \$${amount.toStringAsFixed(2)} recorded successfully.';
-        if (_sendReceiptViaSms && phone.isNotEmpty) {
-          msg += ' SMS receipt queued for $phone.';
-        }
+        final msg =
+            'Payment of \$${amount.toStringAsFixed(2)} recorded successfully.';
+        final newBalance = context.invoiceProvider
+            .getOutstandingBalance(_selectedInvoice!.id);
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -139,7 +138,18 @@ class _PaymentScreenState extends State<PaymentScreen> {
             duration: const Duration(seconds: 4),
           ),
         );
-        Navigator.pop(context, true);
+
+        // Offer to send the receipt right away via SMS or WhatsApp.
+        if (phone.isNotEmpty && newBalance >= 0) {
+          _offerReceipt(
+            phone: phone,
+            amount: amount,
+            remaining: newBalance,
+          );
+        } else {
+          setState(() => _isProcessing = false);
+          Navigator.pop(context, true);
+        }
       }
     } catch (e) {
       setState(() => _isProcessing = false);
@@ -149,6 +159,142 @@ class _PaymentScreenState extends State<PaymentScreen> {
         );
       }
     }
+  }
+
+  /// Builds the receipt text for the payment just recorded.
+  String _receiptText({required double amount, required double remaining}) {
+    final billId = _selectedInvoice?.id.substring(0, 8) ?? '';
+    final customerName = _selectedCustomer?.name ?? 'Customer';
+    final buffer = StringBuffer()
+      ..writeln('Payment Receipt - Credit Bill System')
+      ..writeln('Customer: $customerName')
+      ..writeln('Bill #: $billId')
+      ..writeln('Amount Paid: \$${amount.toStringAsFixed(2)}')
+      ..writeln('Balance Remaining: \$${remaining.toStringAsFixed(2)}')
+      ..writeln('Thank you for your payment!');
+    return buffer.toString();
+  }
+
+  /// Opens the message composer with the receipt pre-filled.
+  void _sendReceipt({required MessageChannel channel}) {
+    final phone = _customerPhoneController.text.trim();
+    if (phone.isEmpty) return;
+    final amount = double.tryParse(_amountController.text) ?? 0.0;
+    final outstanding =
+        context.invoiceProvider.getOutstandingBalance(_selectedInvoice!.id);
+    MessageComposer.show(
+      context,
+      phone: phone,
+      title: channel == MessageChannel.sms
+          ? 'Send Receipt via SMS'
+          : 'Send Receipt via WhatsApp',
+      message: _receiptText(amount: amount, remaining: outstanding),
+    );
+  }
+
+  /// After a successful payment, asks whether to send the receipt now.
+  void _offerReceipt({
+    required String phone,
+    required double amount,
+    required double remaining,
+  }) {
+    setState(() => _isProcessing = false);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 20,
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Icon(Icons.receipt_long, size: 42, color: Colors.green),
+            const SizedBox(height: 12),
+            Text(
+              'Send receipt to $phone?',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Paid \$${amount.toStringAsFixed(2)} • Balance \$${remaining.toStringAsFixed(2)}',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey.shade600),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      MessageComposer.show(
+                        context,
+                        phone: phone,
+                        title: 'Send Receipt via SMS',
+                        message: _receiptText(
+                          amount: amount,
+                          remaining: remaining,
+                        ),
+                      ).whenComplete(() {
+                        if (mounted) Navigator.pop(context, true);
+                      });
+                    },
+                    icon: const Icon(Icons.sms),
+                    label: const Text('SMS'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blue,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      MessageComposer.show(
+                        context,
+                        phone: phone,
+                        title: 'Send Receipt via WhatsApp',
+                        message: _receiptText(
+                          amount: amount,
+                          remaining: remaining,
+                        ),
+                      ).whenComplete(() {
+                        if (mounted) Navigator.pop(context, true);
+                      });
+                    },
+                    icon: const Icon(Icons.chat),
+                    label: const Text('WhatsApp'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green.shade700,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(sheetContext);
+                Navigator.pop(context, true);
+              },
+              child: const Text('Not now'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -269,13 +415,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     const SizedBox(height: 16),
                   ],
 
-                  // Payment Amount
+                  // Payment Amount (custom amount entry)
                   TextFormField(
                     controller: _amountController,
+                    focusNode: _amountFocus,
                     decoration: const InputDecoration(
                       labelText: 'Payment Amount (\$) *',
                       prefixIcon: Icon(Icons.attach_money),
-                      hintText: '0.00',
+                      hintText: 'Enter any custom amount',
                     ),
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     onChanged: (_) => setState(() {}),
@@ -291,10 +438,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     },
                   ),
 
-                  // Quick Amount Chips
+                  // Quick Payment Options: Full / Half / Custom
                   if (_selectedInvoice != null && outstanding > 0) ...[
-                    const SizedBox(height: 8),
-                    _quickAmountChips(outstanding),
+                    const SizedBox(height: 10),
+                    _quickAmountButtons(outstanding),
                   ],
                   const SizedBox(height: 16),
 
@@ -362,7 +509,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Row(
                             children: [
@@ -373,7 +520,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                               ),
                               const SizedBox(width: 8),
                               const Text(
-                                'Customer Payment Receipt',
+                                'Send Receipt to Customer',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
@@ -382,33 +529,41 @@ class _PaymentScreenState extends State<PaymentScreen> {
                             ],
                           ),
                           const Divider(height: 14),
-                          CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: const Text('Send SMS Receipt to Customer'),
-                            subtitle: Text(
-                              _customerPhoneController.text.isNotEmpty
-                                  ? 'SMS will be sent to ${_customerPhoneController.text}'
-                                  : 'Enter mobile number above',
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                            value: _sendReceiptViaSms,
-                            onChanged: (val) {
-                              setState(() => _sendReceiptViaSms = val ?? true);
-                            },
+                          Text(
+                            _customerPhoneController.text.isNotEmpty
+                                ? 'Receipt will be prepared for ${_customerPhoneController.text}'
+                                : 'Enter the customer mobile number above to enable sending',
+                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                           ),
-                          CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: const Text('Share via WhatsApp'),
-                            subtitle: const Text(
-                              'Send receipt copy on WhatsApp',
-                              style: TextStyle(fontSize: 11),
-                            ),
-                            value: _sendReceiptViaWhatsapp,
-                            onChanged: (val) {
-                              setState(() => _sendReceiptViaWhatsapp = val ?? false);
-                            },
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _customerPhoneController.text.isEmpty
+                                      ? null
+                                      : () => _sendReceipt(channel: MessageChannel.sms),
+                                  icon: const Icon(Icons.sms, size: 16),
+                                  label: const Text('Send SMS'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.blue.shade700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _customerPhoneController.text.isEmpty
+                                      ? null
+                                      : () => _sendReceipt(channel: MessageChannel.whatsapp),
+                                  icon: const Icon(Icons.chat, size: 16),
+                                  label: const Text('WhatsApp'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.green.shade700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -487,37 +642,124 @@ class _PaymentScreenState extends State<PaymentScreen> {
     );
   }
 
-  Widget _quickAmountChips(double outstanding) {
-    return Wrap(
-      spacing: 8,
-      children: [
-        ActionChip(
-          label: Text('Full Pay (\$${outstanding.toStringAsFixed(2)})'),
-          avatar: const Icon(Icons.check, size: 16),
-          onPressed: () {
-            setState(() {
-              _amountController.text = outstanding.toStringAsFixed(2);
-            });
-          },
-        ),
-        ActionChip(
-          label: Text('50% (\$${(outstanding * 0.5).toStringAsFixed(2)})'),
-          onPressed: () {
-            setState(() {
-              _amountController.text = (outstanding * 0.5).toStringAsFixed(2);
-            });
-          },
-        ),
-        if (outstanding > 100)
-          ActionChip(
-            label: Text('\$${(outstanding / 100).floor() * 100}'),
-            onPressed: () {
-              setState(() {
-                _amountController.text =
-                    ((outstanding / 100).floor() * 100.0).toStringAsFixed(2);
-              });
-            },
+  /// Full Payment / Half Payment / Custom amount buttons shown right under
+  /// the payment amount field. "Custom" just focuses the amount field so the
+  /// user can type any amount they want on this same page.
+  Widget _quickAmountButtons(double outstanding) {
+    final selected = double.tryParse(_amountController.text) ?? 0.0;
+
+    Widget option({
+      required IconData icon,
+      required String label,
+      required String valueText,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              color: selected
+                  ? Theme.of(context).colorScheme.primaryContainer
+                  : Theme.of(context).colorScheme.surfaceContainerHighest,
+              border: Border.all(
+                color: selected
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.outline.withValues(alpha: 0.25),
+                width: selected ? 2 : 1,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 18,
+                  color: selected
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.grey.shade700,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected
+                        ? Theme.of(context).colorScheme.primary
+                        : Colors.grey.shade800,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                Text(
+                  valueText,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey.shade600,
+                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
           ),
+        ),
+      );
+    }
+
+    final full = outstanding;
+    final half = outstanding * 0.5;
+    final isFull = selected > 0 && (full - selected).abs() < 0.005;
+    final isHalf = selected > 0 && (half - selected).abs() < 0.005;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Quick payment options',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            option(
+              icon: Icons.check_circle_outline,
+              label: 'Full Payment',
+              valueText: '\$${full.toStringAsFixed(2)}',
+              selected: isFull,
+              onTap: () => setState(
+                () => _amountController.text = full.toStringAsFixed(2),
+              ),
+            ),
+            const SizedBox(width: 8),
+            option(
+              icon: Icons.percent,
+              label: 'Half Payment',
+              valueText: '\$${half.toStringAsFixed(2)}',
+              selected: isHalf,
+              onTap: () => setState(
+                () => _amountController.text = half.toStringAsFixed(2),
+              ),
+            ),
+            const SizedBox(width: 8),
+            option(
+              icon: Icons.edit,
+              label: 'Custom',
+              valueText: 'Enter amount',
+              selected: !isFull && !isHalf && selected > 0,
+              onTap: () {
+                // Focus the payment amount field so any custom amount
+                // can be typed on this same page.
+                FocusScope.of(context).requestFocus(_amountFocus);
+              },
+            ),
+          ],
+        ),
       ],
     );
   }
