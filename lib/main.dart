@@ -48,43 +48,8 @@ void main() async {
   runApp(const CreditBillApp());
 }
 
-class CreditBillApp extends StatefulWidget {
+class CreditBillApp extends StatelessWidget {
   const CreditBillApp({super.key});
-
-  @override
-  State<CreditBillApp> createState() => _CreditBillAppState();
-}
-
-class _CreditBillAppState extends State<CreditBillApp>
-    with WidgetsBindingObserver {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  /// Show the splash screen every time the app is reopened from the
-  /// background (in addition to every cold start via `initialRoute`).
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !SplashScreen.visible) {
-      final navigator = _navigatorKey.currentState;
-      if (navigator != null) {
-        navigator.push(MaterialPageRoute(
-          builder: (_) => const SplashScreen(showBiometric: false),
-        ));
-      }
-    }
-  }
-
-  static final GlobalKey<NavigatorState> _navigatorKey =
-      GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
@@ -118,7 +83,6 @@ class _CreditBillAppState extends State<CreditBillApp>
           return MaterialApp(
             title: 'CreditBillSystem',
             debugShowCheckedModeBanner: false,
-            navigatorKey: _navigatorKey,
             themeMode: themeProvider.themeMode,
             theme: _lightTheme(),
             darkTheme: _darkTheme(),

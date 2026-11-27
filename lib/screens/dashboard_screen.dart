@@ -95,7 +95,7 @@ class _DashboardScreenState extends State<DashboardScreen> with RouteAware {
             onPressed: () async {
               await context.read<AuthProvider>().logout();
               if (context.mounted) {
-                Navigator.pushReplacementNamed(context, '/login');
+                Navigator.pushReplacementNamed(context, '/splash');
               }
             },
           ),
@@ -371,6 +371,20 @@ class _DashboardScreenState extends State<DashboardScreen> with RouteAware {
                             color: Colors.teal,
                           ),
                         ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _actionButton(
+                          context,
+                          label: 'Reports',
+                          icon: Icons.analytics,
+                          onTap: () => Navigator.pushNamed(context, '/reports'),
+                          color: Colors.indigo.shade700,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),

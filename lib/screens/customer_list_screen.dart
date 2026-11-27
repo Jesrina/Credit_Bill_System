@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../providers/customer_provider.dart';
+import '../providers/invoice_provider.dart';
 import '../providers/auth_provider.dart';
 import '../models/role.dart';
 import 'package:provider/provider.dart';
 import '../models/customer.dart';
-import '../extensions/provider_extensions.dart';
 
 class CustomerListScreen extends StatefulWidget {
   const CustomerListScreen({super.key});
@@ -141,12 +141,16 @@ class CustomerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<double>(
-      future: context.customerProvider.getOutstandingBalance(customer.id),
-      builder: (context, snapshot) {
-        final outstandingBalance = snapshot.data ?? 0.0;
-        final availableCredit = customer.creditLimit - outstandingBalance;
-        final hasLowCredit = availableCredit < 1000;
+    final invoiceProvider = context.watch<InvoiceProvider>();
+    final customerInvoices = invoiceProvider.invoices
+        .where((inv) => inv.customerId == customer.id)
+        .toList();
+    final totalPurchased = customerInvoices.fold<double>(0.0, (s, i) => s + i.total);
+    final totalPaid = customerInvoices.fold<double>(
+        0.0, (s, i) => s + invoiceProvider.getTotalPaid(i.id));
+    final outstandingBalance = totalPurchased - totalPaid;
+    final availableCredit = customer.creditLimit - outstandingBalance;
+    final hasLowCredit = availableCredit < 1000;
 
         return Card(
           margin: const EdgeInsets.only(bottom: 12),
@@ -225,15 +229,16 @@ class CustomerCard extends StatelessWidget {
                             ],
                           ],
                         ),
-                        if (outstandingBalance > 0) ...[
+                        if (outstandingBalance > 0 || totalPurchased > 0) ...[
                           const SizedBox(height: 8),
-                          Text(
-                            'Outstanding: ${NumberFormat.currency(locale: 'en_US', symbol: '\$').format(outstandingBalance)}',
-                            style: TextStyle(
-                              color: Colors.red.shade600,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
+                          Row(
+                            children: [
+                              _miniStat('Purchased', NumberFormat.currency(locale: 'en_US', symbol: '\$').format(totalPurchased)),
+                              const SizedBox(width: 12),
+                              _miniStat('Paid', NumberFormat.currency(locale: 'en_US', symbol: '\$').format(totalPaid)),
+                              const SizedBox(width: 12),
+                              _miniStat('Balance Owed', NumberFormat.currency(locale: 'en_US', symbol: '\$').format(outstandingBalance), color: outstandingBalance > 0 ? Colors.red : Colors.green),
+                            ],
                           ),
                         ],
                       ],
@@ -277,7 +282,17 @@ class CustomerCard extends StatelessWidget {
             ),
           ),
         );
-      },
+  }
+
+  Widget _miniStat(String label, String value, {Color? color}) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(fontSize: 10, color: Colors.grey.shade600, fontWeight: FontWeight.w500)),
+          Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color ?? Colors.grey.shade800)),
+        ],
+      ),
     );
   }
 

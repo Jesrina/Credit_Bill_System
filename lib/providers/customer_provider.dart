@@ -87,10 +87,23 @@ class CustomerProvider extends ChangeNotifier {
   Future<bool> addCustomer(Customer customer) async {
     _error = null;
 
-    if (_customers.any((c) => c.email.toLowerCase() == customer.email.toLowerCase())) {
-      _error = 'A customer with this email already exists.';
-      notifyListeners();
-      return false;
+    // Allow re-adding a customer with the same email/phone once any existing
+    // customer with those details has fully paid (zero outstanding balance).
+    // Block only when an unpaid balance remains.
+    final existingSame = _customers.where(
+      (c) => c.email.toLowerCase() == customer.email.toLowerCase() &&
+          c.phone == customer.phone,
+    );
+    for (final ex in existingSame) {
+      _outstandingBalanceCache.remove(ex.id);
+      final outstanding = await getOutstandingBalance(ex.id);
+      if (outstanding > 0) {
+        _error =
+            'A customer with this email and phone still has an unpaid balance of '
+            '\$${outstanding.toStringAsFixed(2)}. Please settle it first.';
+        notifyListeners();
+        return false;
+      }
     }
 
     if (customer.creditLimit < 0) {

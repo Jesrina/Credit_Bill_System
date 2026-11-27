@@ -74,6 +74,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
           final outstanding = ReportingService.totalOutstanding(invoices);
           final collected = ReportingService.totalCollected(allPayments);
+          final totalInvoiced = invoices.fold<double>(0.0, (s, i) => s + i.total);
           final collectionRate = ReportingService.collectionRate(invoices, allPayments);
           final overdueCount = ReportingService.overdueCount(invoices);
           final overdueAmt = ReportingService.overdueAmount(invoices);
@@ -85,7 +86,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Summary cards
-                _buildSummarySection(outstanding, collected, collectionRate, overdueCount, overdueAmt, avgInvoice, customers.length, invoices.length),
+                _buildSummarySection(outstanding, collected, totalInvoiced, collectionRate, overdueCount, overdueAmt, avgInvoice, customers.length, invoices.length),
                 const SizedBox(height: 24),
 
                 // Invoice status pie chart
@@ -192,8 +193,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
-  Widget _buildSummarySection(double outstanding, double collected, double collectionRate,
-      int overdueCount, double overdueAmt, double avgInvoice, int customerCount, int invoiceCount) {
+  Widget _buildSummarySection(double outstanding, double collected, double totalInvoiced, double collectionRate, int overdueCount, double overdueAmt, double avgInvoice, int customerCount, int invoiceCount) {
     return Column(
       children: [
         Row(
@@ -206,17 +206,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
         const SizedBox(height: 8),
         Row(
           children: [
-            Expanded(child: _metricCard('Outstanding', '\$${outstanding.toStringAsFixed(0)}', Icons.attach_money, Colors.orange)),
+            Expanded(child: _metricCard('Total Invested', '\$${totalInvoiced.toStringAsFixed(0)}', Icons.account_balance_wallet, Colors.purple)),
             const SizedBox(width: 8),
-            Expanded(child: _metricCard('Collected', '\$${collected.toStringAsFixed(0)}', Icons.check_circle, Colors.green)),
+            Expanded(child: _metricCard('Amount Paid', '\$${collected.toStringAsFixed(0)}', Icons.check_circle, Colors.green)),
           ],
         ),
         const SizedBox(height: 8),
         Row(
           children: [
-            Expanded(child: _metricCard('Collection Rate', '${collectionRate.toStringAsFixed(1)}%', Icons.trending_up, Colors.blue)),
+            Expanded(child: _metricCard('Remaining Balance', '\$${outstanding.toStringAsFixed(0)}', Icons.pending, Colors.orange)),
             const SizedBox(width: 8),
-            Expanded(child: _metricCard('Overdue', '$overdueCount (\$${overdueAmt.toStringAsFixed(0)})', Icons.warning, Colors.red)),
+            Expanded(child: _metricCard('Collection Rate', '${collectionRate.toStringAsFixed(1)}%', Icons.trending_up, Colors.blue)),
           ],
         ),
         const SizedBox(height: 8),

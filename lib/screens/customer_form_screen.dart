@@ -74,6 +74,37 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
       isActive: true,
     );
 
+    // Block re-adding with same email+phone if an existing customer with
+    // those details still owes money. Allow once fully paid (zero balance).
+    if (!_isEditing) {
+      final cp = context.customerProvider;
+      final ip = context.invoiceProvider;
+      final email = customer.email.toLowerCase();
+      final phone = customer.phone;
+      final matches = cp.allCustomers.where(
+        (c) => c.email.toLowerCase() == email && c.phone == phone,
+      );
+      for (final existing in matches) {
+        final outstanding = ip.getCustomerOutstandingBalance(existing.id);
+        if (outstanding > 0) {
+          if (mounted) {
+            setState(() => _isLoading = false);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Cannot add customer: an existing customer with this email and phone '
+                  'still has an unpaid balance of \$${outstanding.toStringAsFixed(2)}. '
+                  'Please settle it first.',
+                ),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+          return;
+        }
+      }
+    }
+
     final provider = context.customerProvider;
     final success = _isEditing
         ? await provider.updateCustomer(customer)

@@ -17,7 +17,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   String? _error;
 
-  final List<String> _roles = ['merchant', 'manager', 'cashier', 'customer', 'admin'];
+  final List<String> _roles = ['merchant', 'customer', 'admin'];
 
   Future<void> _handleLogin() async {
     final authProvider = context.read<AuthProvider>();

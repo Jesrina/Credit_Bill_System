@@ -57,6 +57,19 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         context.invoiceProvider.getCustomerOutstandingBalance(customer.id);
     final newAmount = context.invoiceProvider.draftTotal;
 
+    if (outstandingBalance > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Cannot create new credit: this customer has an unpaid balance of '
+            '\$${outstandingBalance.toStringAsFixed(2)}. Please settle the existing credit first.',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     if (!context.invoiceProvider.canCustomerAfford(customer, newAmount)) {
       final remaining = customer.creditLimit - outstandingBalance;
       ScaffoldMessenger.of(context).showSnackBar(
